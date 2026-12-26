@@ -4,11 +4,11 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, List
 
 
 APP_NAME = "SnapCam"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.2.0"
 
 DEFAULT_SAVE_DIR = str(Path.home() / "Videos" / "SnapCam")
 CONFIG_DIR = Path.home() / ".snapcam"
@@ -24,22 +24,26 @@ class AppSettings:
     countdown_seconds: int = 0  # 0 or 3
 
     # Recording (Bandicam-like)
+    record_format: str = "mp4"  # "mp4" or "gif"
     fps: int = 30  # 24, 30, 60
+    gif_fps: int = 12  # 10, 12, 15
     quality: str = "high"  # ultra (18), high (22), medium (26)
     draw_mouse: bool = True
     audio_enabled: bool = False
     audio_device: str = ""
     hide_main_on_record: bool = True
+    last_region: List[int] = field(default_factory=list)  # [x, y, w, h] logical global rect
 
     # Screenshot (Lightshot-like)
     image_format: str = "png"  # png, jpg
     jpg_quality: int = 92
     auto_copy_on_save: bool = True
     show_magnifier: bool = True
+    capture_delay: int = 0  # 0, 3, 5 seconds
     default_pen_color: str = "#FF3B30"
     default_pen_width: int = 3
 
-    # Hotkeys (display & registration)
+    # Hotkeys (customizable)
     hk_capture_area: str = "Ctrl+Shift+S"
     hk_capture_full: str = "Ctrl+Shift+F"
     hk_record_toggle: str = "F9"

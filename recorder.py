@@ -118,7 +118,11 @@ class ScreenRecorder(QObject):
             return False
 
         save_dir = self.settings.ensure_dirs()
-        self._final_path = save_dir / timestamp_filename("SnapCam_Rec", "mp4")
+        self._is_gif = self.settings.record_format.lower() == "gif"
+        if self._is_gif:
+            self._final_path = save_dir / timestamp_filename("SnapCam_Gif", "gif")
+        else:
+            self._final_path = save_dir / timestamp_filename("SnapCam_Rec", "mp4")
         self._tmp_dir = Path(tempfile.mkdtemp(prefix="snapcam_rec_", dir=str(save_dir)))
         self._segments = []
         self._accumulated_sec = 0.0
@@ -179,7 +183,7 @@ class ScreenRecorder(QObject):
                 return
 
             if len(valid_segments) == 1:
-                shutil.move(str(valid_segments[0]), str(final_path))
+                merged_mp4 = valid_segments[0]
             else:
                 ffmpeg = find_ffmpeg()
                 assert ffmpeg is not None
@@ -190,11 +194,12 @@ class ScreenRecorder(QObject):
                     for s in valid_segments
                 ]
                 concat_file.write_text("\n".join(lines), encoding="utf-8")
+                merged_mp4 = self._tmp_dir / "merged.mp4"
                 res = subprocess.run(
                     [
                         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
                         "-f", "concat", "-safe", "0", "-i", str(concat_file),
-                        "-c", "copy", str(final_path),
+                        "-c", "copy", str(merged_mp4),
                     ],
                     capture_output=True,
                     text=True,
@@ -203,9 +208,34 @@ class ScreenRecorder(QObject):
                     creationflags=CREATE_NO_WINDOW,
                     timeout=60,
                 )
-                if res.returncode != 0 or not final_path.exists():
-                    # Fallback: save the first segment if concat fails
-                    shutil.move(str(valid_segments[0]), str(final_path))
+                if res.returncode != 0 or not merged_mp4.exists():
+                    merged_mp4 = valid_segments[0]
+
+            if getattr(self, "_is_gif", False):
+                ffmpeg = find_ffmpeg()
+                assert ffmpeg is not None
+                gif_fps = max(5, min(20, self.settings.gif_fps))
+                # High-quality 2-pass palette GIF conversion
+                vf = f"fps={gif_fps},scale='min(960,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+                res_gif = subprocess.run(
+                    [
+                        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                        "-i", str(merged_mp4),
+                        "-vf", vf,
+                        "-loop", "0",
+                        str(final_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=CREATE_NO_WINDOW,
+                    timeout=120,
+                )
+                if res_gif.returncode != 0 or not final_path.exists():
+                    raise RuntimeError(res_gif.stderr.strip() or "GIF 변환에 실패했습니다.")
+            else:
+                shutil.move(str(merged_mp4), str(final_path))
 
             self._cleanup_tmp()
             self._set_state("idle")
@@ -234,7 +264,7 @@ class ScreenRecorder(QObject):
             ]
         cmd += ["-i", "desktop"]
 
-        has_audio = bool(self.settings.audio_enabled and self.settings.audio_device)
+        has_audio = bool(self.settings.audio_enabled and self.settings.audio_device and not getattr(self, "_is_gif", False))
         if has_audio:
             cmd += ["-f", "dshow", "-i", f"audio={self.settings.audio_device}"]
 

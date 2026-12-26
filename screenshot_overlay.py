@@ -114,6 +114,34 @@ def draw_annotation(painter: QPainter, ann: Annotation, base_image: Optional[QIm
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
+    if ann.kind == "blur":
+        rect = QRectF(ann.start, ann.end).normalized()
+        if base_image is not None and rect.width() >= 2 and rect.height() >= 2:
+            src_rect = QRect(
+                int(rect.x() * dpr),
+                int(rect.y() * dpr),
+                max(1, int(rect.width() * dpr)),
+                max(1, int(rect.height() * dpr)),
+            ).intersected(base_image.rect())
+            if not src_rect.isEmpty():
+                cropped = base_image.copy(src_rect)
+                factor = max(6, ann.width * 2 + 4)
+                small_w = max(2, src_rect.width() // factor)
+                small_h = max(2, src_rect.height() // factor)
+                blurred = cropped.scaled(
+                    small_w, small_h,
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ).scaled(
+                    src_rect.width(), src_rect.height(),
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+                painter.drawImage(rect, blurred)
+        painter.restore()
+        return
+
     if ann.kind == "mosaic":
         rect = QRectF(ann.start, ann.end).normalized()
         if base_image is not None and rect.width() >= 2 and rect.height() >= 2:
@@ -348,7 +376,8 @@ class ScreenshotOverlay(QWidget):
             ("ellipse", "ellipse", "원 / 타원 (6)"),
             ("text", "text", "텍스트 입력 (7)"),
             ("number", "number", "번호 스탬프 ①②③ (8)"),
-            ("mosaic", "mosaic", "모자이크 / 개인정보 가리기 (9)"),
+            ("mosaic", "mosaic", "모자이크 / 픽셀 가리기 (9)"),
+            ("blur", "blur", "부드러운 블러 / 흐림 가리기 (0)"),
         ]
         for key, ic, tip in tools:
             btn = _ToolButton(ic, tip, checkable=True, parent=self.draw_bar)
@@ -395,14 +424,35 @@ class ScreenshotOverlay(QWidget):
         self.redo_btn.clicked.connect(self.redo)
         vlay.addWidget(self.redo_btn)
 
+        self.clear_btn = _ToolButton("clear", "그린 주석 모두 지우기", parent=self.draw_bar)
+        self.clear_btn.clicked.connect(self.clear_annotations)
+        vlay.addWidget(self.clear_btn)
+
         self.draw_bar.adjustSize()
 
-        # Horizontal action toolbar (Lightshot bottom bar)
+        # Horizontal action toolbar (Lightshot bottom bar + inline quick color dots)
         self.action_bar = QFrame(self)
         self.action_bar.setStyleSheet(panel_css)
         hlay = QHBoxLayout(self.action_bar)
-        hlay.setContentsMargins(6, 5, 6, 5)
+        hlay.setContentsMargins(8, 5, 6, 5)
         hlay.setSpacing(4)
+
+        # Inline 1-click color dots
+        self._quick_color_btns: List[Tuple[str, QPushButton]] = []
+        for hex_c in ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#3B82F6", "#FFFFFF"]:
+            cb = QPushButton(self.action_bar)
+            cb.setFixedSize(18, 18)
+            cb.setCursor(Qt.CursorShape.PointingHandCursor)
+            cb.setToolTip(f"색상 선택 ({hex_c})")
+            cb.clicked.connect(lambda checked=False, hc=hex_c: self._set_color(QColor(hc)))
+            hlay.addWidget(cb)
+            self._quick_color_btns.append((hex_c, cb))
+        self._refresh_quick_color_dots()
+
+        vsep = QFrame(self.action_bar)
+        vsep.setFixedSize(1, 20)
+        vsep.setStyleSheet("background: rgba(255,255,255,0.16); border: none; margin: 0 3px;")
+        hlay.addWidget(vsep)
 
         btn_copy = _ToolButton("copy", "클립보드 복사 (Ctrl+C)", parent=self.action_bar)
         btn_copy.clicked.connect(self.copy_to_clipboard)
@@ -445,6 +495,17 @@ class ScreenshotOverlay(QWidget):
             f"QPushButton {{ background: {c}; border: 2px solid #FFFFFF; "
             f"border-radius: 6px; margin: 3px 5px; }}"
         )
+        if hasattr(self, "_quick_color_btns"):
+            self._refresh_quick_color_dots()
+
+    def _refresh_quick_color_dots(self) -> None:
+        cur = self.current_color.name().upper()
+        for hex_c, btn in self._quick_color_btns:
+            selected = hex_c.upper() == cur
+            border = "2px solid #FFFFFF" if selected else "1px solid rgba(255,255,255,0.28)"
+            btn.setStyleSheet(
+                f"QPushButton {{ background: {hex_c}; border: {border}; border-radius: 9px; padding: 0; }}"
+            )
 
     def _open_color_menu(self) -> None:
         menu = QMenu(self)
@@ -843,6 +904,17 @@ class ScreenshotOverlay(QWidget):
             if self._active_ann.kind in ("pen", "highlighter"):
                 self._active_ann.points.append(ptf)
             else:
+                # Hold Shift for crisp squares, circles, or 45-degree straight lines/arrows
+                if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                    sx, sy = self._active_ann.start.x(), self._active_ann.start.y()
+                    dx, dy = ptf.x() - sx, ptf.y() - sy
+                    if self._active_ann.kind in ("rect", "ellipse", "mosaic", "blur"):
+                        side = max(abs(dx), abs(dy))
+                        ptf = QPointF(sx + (side if dx >= 0 else -side), sy + (side if dy >= 0 else -side))
+                    elif self._active_ann.kind in ("line", "arrow"):
+                        angle = round(math.atan2(dy, dx) / (math.pi / 4)) * (math.pi / 4)
+                        dist = math.hypot(dx, dy)
+                        ptf = QPointF(sx + math.cos(angle) * dist, sy + math.sin(angle) * dist)
                 self._active_ann.end = ptf
             self.update()
             return
@@ -947,6 +1019,7 @@ class ScreenshotOverlay(QWidget):
                 Qt.Key.Key_7: "text",
                 Qt.Key.Key_8: "number",
                 Qt.Key.Key_9: "mosaic",
+                Qt.Key.Key_0: "blur",
             }
             if key in shortcut_map and self.has_selection:
                 self._select_tool(shortcut_map[key])
@@ -996,6 +1069,13 @@ class ScreenshotOverlay(QWidget):
             if item.kind == "number":
                 self._number_counter += 1
             self.annotations.append(item)
+            self.update()
+
+    def clear_annotations(self) -> None:
+        if self.annotations:
+            self.annotations.clear()
+            self.redo_stack.clear()
+            self._number_counter = 1
             self.update()
 
     def select_full_screen(self) -> None:

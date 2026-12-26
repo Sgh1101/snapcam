@@ -1,4 +1,4 @@
-"""SnapCam main dashboard window, library, settings, toast notifications, and tray integration."""
+"""SnapCam main dashboard window, 3-column gallery, settings, toast notifications, and tray integration."""
 from __future__ import annotations
 
 import os
@@ -8,11 +8,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPixmap
+from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QTimer
+from PyQt6.QtGui import QColor, QGuiApplication, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -47,18 +46,23 @@ from screenshot_overlay import ScreenshotOverlay, capture_virtual_desktop
 from ui_theme import (
     ACCENT_AMBER,
     ACCENT_BLUE,
+    ACCENT_CYAN,
     ACCENT_GREEN,
     ACCENT_PURPLE,
     ACCENT_RED,
+    ACCENT_RED_HOVER,
     BG_BASE,
     BG_CARD,
     BG_CARD_HOVER,
+    BG_INPUT,
     BG_SURFACE,
     BORDER,
     BORDER_LIGHT,
     TEXT_MUTED,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
+    ToggleSwitch,
+    format_duration,
     format_size,
     icon,
     make_app_icon,
@@ -82,8 +86,8 @@ class ToastNotification(QWidget):
 
         frame = QFrame(self)
         frame.setStyleSheet(
-            f"QFrame {{ background: rgba(24, 29, 41, 245); border: 1px solid {BORDER_LIGHT}; "
-            f"border-left: 4px solid {accent}; border-radius: 10px; }}"
+            f"QFrame {{ background: rgba(22, 27, 38, 248); border: 1px solid {BORDER_LIGHT}; "
+            f"border-left: 4px solid {accent}; border-radius: 11px; }}"
         )
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -98,9 +102,9 @@ class ToastNotification(QWidget):
         lay.addWidget(t)
 
         m = QLabel(message, frame)
-        m.setStyleSheet("color: #94A3B8; font-size: 12px; background: transparent; border: none;")
+        m.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; background: transparent; border: none;")
         m.setWordWrap(True)
-        m.setMaximumWidth(300)
+        m.setMaximumWidth(310)
         lay.addWidget(m)
 
         self.adjustSize()
@@ -113,7 +117,7 @@ class ToastNotification(QWidget):
 
 
 class ActionCard(QPushButton):
-    """Big clean clickable card for primary capture/record actions."""
+    """Clean modern clickable card for primary capture/record actions."""
 
     def __init__(
         self,
@@ -126,7 +130,7 @@ class ActionCard(QPushButton):
     ) -> None:
         super().__init__(parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(118)
+        self.setMinimumHeight(112)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setStyleSheet(
             f"""
@@ -135,7 +139,7 @@ class ActionCard(QPushButton):
                 border: 1px solid {BORDER};
                 border-radius: 14px;
                 text-align: left;
-                padding: 16px;
+                padding: 0px;
             }}
             QPushButton:hover {{
                 background-color: {BG_CARD_HOVER};
@@ -154,19 +158,19 @@ class ActionCard(QPushButton):
         ic_box = QLabel(self)
         ic_box.setFixedSize(36, 36)
         ic_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ic_box.setPixmap(icon(icon_name, "#FFFFFF", 19).pixmap(19, 19))
+        ic_box.setPixmap(icon(icon_name, "#FFFFFF", 18).pixmap(18, 18))
         ic_box.setStyleSheet(f"background: {accent_color}; border-radius: 10px; border: none;")
         top.addWidget(ic_box)
 
         top.addStretch()
 
-        if shortcut:
-            kbd = QLabel(shortcut, self)
-            kbd.setStyleSheet(
-                f"background: {BG_SURFACE}; color: {TEXT_SECONDARY}; border: 1px solid {BORDER}; "
-                f"border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 600;"
-            )
-            top.addWidget(kbd)
+        self.kbd_lbl = QLabel(shortcut, self)
+        self.kbd_lbl.setStyleSheet(
+            f"background: {BG_INPUT}; color: {TEXT_SECONDARY}; border: 1px solid {BORDER}; "
+            f"border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 600;"
+        )
+        self.kbd_lbl.setVisible(bool(shortcut))
+        top.addWidget(self.kbd_lbl)
 
         lay.addLayout(top)
 
@@ -188,8 +192,8 @@ class SnapCamMainWindow(QMainWindow):
         self.app_icon = make_app_icon(64)
         self.setWindowTitle(f"{APP_NAME} — 화면 녹화 & 스크린샷")
         self.setWindowIcon(self.app_icon)
-        self.resize(900, 620)
-        self.setMinimumSize(780, 540)
+        self.resize(960, 660)
+        self.setMinimumSize(820, 560)
 
         # Core controllers
         self.recorder = ScreenRecorder(self.settings, self)
@@ -226,7 +230,7 @@ class SnapCamMainWindow(QMainWindow):
 
         # --- Sidebar ---
         sidebar = QFrame(central)
-        sidebar.setFixedWidth(196)
+        sidebar.setFixedWidth(204)
         sidebar.setStyleSheet(
             f"QFrame {{ background-color: {BG_SURFACE}; border-right: 1px solid {BORDER}; }}"
         )
@@ -238,7 +242,7 @@ class SnapCamMainWindow(QMainWindow):
         brand_row = QHBoxLayout()
         brand_row.setSpacing(10)
         logo_lbl = QLabel(sidebar)
-        logo_lbl.setPixmap(self.app_icon.pixmap(30, 30))
+        logo_lbl.setPixmap(self.app_icon.pixmap(34, 34))
         logo_lbl.setStyleSheet("background: transparent; border: none;")
         brand_row.addWidget(logo_lbl)
 
@@ -246,7 +250,7 @@ class SnapCamMainWindow(QMainWindow):
         brand_col.setSpacing(0)
         b_name = QLabel(APP_NAME, sidebar)
         b_name.setStyleSheet("color: #F8FAFC; font-size: 16px; font-weight: 800; background: transparent; border: none;")
-        b_ver = QLabel(f"v{APP_VERSION}", sidebar)
+        b_ver = QLabel(f"v{APP_VERSION} · Pro", sidebar)
         b_ver.setStyleSheet(f"color: {TEXT_MUTED}; font-size: 11px; background: transparent; border: none;")
         brand_col.addWidget(b_name)
         brand_col.addWidget(b_ver)
@@ -268,25 +272,27 @@ class SnapCamMainWindow(QMainWindow):
             btn.setIconSize(QSize(17, 17))
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setFixedHeight(40)
+            btn.setFixedHeight(42)
             btn.setStyleSheet(
                 f"""
                 QPushButton {{
                     background: transparent;
                     border: none;
+                    border-left: 3px solid transparent;
                     border-radius: 9px;
                     text-align: left;
-                    padding-left: 12px;
+                    padding-left: 11px;
                     color: {TEXT_SECONDARY};
                     font-size: 13px;
                     font-weight: 600;
                 }}
                 QPushButton:hover {{
-                    background: rgba(255, 255, 255, 0.06);
+                    background: rgba(255, 255, 255, 0.05);
                     color: {TEXT_PRIMARY};
                 }}
                 QPushButton:checked {{
-                    background: rgba(59, 130, 246, 0.18);
+                    background: rgba(59, 130, 246, 0.16);
+                    border-left: 3px solid {ACCENT_BLUE};
                     color: #FFFFFF;
                 }}
                 """
@@ -297,17 +303,17 @@ class SnapCamMainWindow(QMainWindow):
 
         sb_lay.addStretch()
 
-        # Quick status badge (FFmpeg check)
+        # Quick status badge
         ffmpeg_ok = find_ffmpeg() is not None
-        status_pill = QLabel("● FFmpeg 준비됨" if ffmpeg_ok else "● FFmpeg 미설치", sidebar)
+        status_pill = QLabel("● FFmpeg 엔진 준비됨" if ffmpeg_ok else "● FFmpeg 미설치", sidebar)
         status_pill.setStyleSheet(
             f"color: {ACCENT_GREEN if ffmpeg_ok else ACCENT_RED}; background: {BG_BASE}; "
-            f"border: 1px solid {BORDER}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600;"
+            f"border: 1px solid {BORDER}; border-radius: 9px; padding: 7px 10px; font-size: 11px; font-weight: 600;"
         )
         sb_lay.addWidget(status_pill)
 
         open_dir_btn = QPushButton("  저장 폴더 열기", sidebar)
-        open_dir_btn.setIcon(icon("folder", "#CBD5E1", 16))
+        open_dir_btn.setIcon(icon("folder", "#CBD5E1", 15))
         open_dir_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         open_dir_btn.clicked.connect(self._open_save_dir)
         sb_lay.addWidget(open_dir_btn)
@@ -332,28 +338,35 @@ class SnapCamMainWindow(QMainWindow):
             self._refresh_library()
         elif index == 0:
             self._refresh_home_summary()
+            self._refresh_home_recent()
 
-    # --- Page 0: Home ---
+    # =========================================================================
+    # Page 0: Home
+    # =========================================================================
     def _build_home_page(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
         page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(28, 24, 28, 24)
-        lay.setSpacing(18)
+        scroll.setWidget(page)
 
-        # Title
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(28, 22, 28, 24)
+        lay.setSpacing(16)
+
+        # Header
         title_row = QHBoxLayout()
         t_col = QVBoxLayout()
         t_col.setSpacing(3)
         h1 = QLabel("무엇을 캡처하거나 녹화할까요?", page)
         h1.setStyleSheet("font-size: 21px; font-weight: 800; color: #F8FAFC;")
-        sub = QLabel("반디캠 스타일 화면 녹화와 Lightshot 스타일 즉시 편집 스크린샷을 한곳에서", page)
+        sub = QLabel("반디캠 스타일 MP4·GIF 녹화와 Lightshot 스타일 즉시 편집 스크린샷", page)
         sub.setStyleSheet(f"font-size: 12px; color: {TEXT_SECONDARY};")
         t_col.addWidget(h1)
         t_col.addWidget(sub)
         title_row.addLayout(t_col)
         title_row.addStretch()
 
-        self.rec_status_badge = QLabel("대기 중", page)
+        self.rec_status_badge = QLabel("● 대기 중", page)
         self.rec_status_badge.setStyleSheet(
             f"background: {BG_CARD}; color: {TEXT_SECONDARY}; border: 1px solid {BORDER}; "
             f"border-radius: 14px; padding: 6px 14px; font-size: 12px; font-weight: 600;"
@@ -361,21 +374,46 @@ class SnapCamMainWindow(QMainWindow):
         title_row.addWidget(self.rec_status_badge)
         lay.addLayout(title_row)
 
-        # 2x2 Quick Action Cards
-        grid = QGridLayout()
-        grid.setSpacing(14)
+        # Live recording banner (visible only while recording/paused)
+        self.live_banner = QFrame(page)
+        self.live_banner.setStyleSheet(
+            f"QFrame {{ background: rgba(255, 77, 90, 0.12); border: 1px solid {ACCENT_RED}; border-radius: 12px; }}"
+        )
+        lb_lay = QHBoxLayout(self.live_banner)
+        lb_lay.setContentsMargins(16, 10, 14, 10)
+        lb_lay.setSpacing(12)
+        self.live_time_lbl = QLabel("● 녹화 중  00:00:00  (0.0 MB)", self.live_banner)
+        self.live_time_lbl.setStyleSheet("color: #FFE4E6; font-weight: 700; font-size: 13px; background: transparent; border: none;")
+        lb_lay.addWidget(self.live_time_lbl, 1)
 
-        card_rec_area = ActionCard(
+        btn_lb_pause = QPushButton("일시정지/재개", self.live_banner)
+        btn_lb_pause.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_lb_pause.clicked.connect(self.toggle_pause_recording)
+        lb_lay.addWidget(btn_lb_pause)
+
+        btn_lb_stop = QPushButton("녹화 중지", self.live_banner)
+        btn_lb_stop.setProperty("accent", "red")
+        btn_lb_stop.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_lb_stop.clicked.connect(self.recorder.stop)
+        lb_lay.addWidget(btn_lb_stop)
+        self.live_banner.hide()
+        lay.addWidget(self.live_banner)
+
+        # 2x2 Primary Action Cards
+        grid = QGridLayout()
+        grid.setSpacing(12)
+
+        self.card_rec_area = ActionCard(
             "영역 지정 녹화",
-            "원하는 사각형 영역만 깔끔하게 MP4 녹화",
+            "원하는 영역만 드래그해 MP4 또는 GIF 움짤 녹화",
             "드래그 선택",
             "crop",
             ACCENT_RED,
             page,
         )
-        card_rec_area.clicked.connect(self.start_region_recording)
+        self.card_rec_area.clicked.connect(self.start_region_recording)
 
-        card_rec_full = ActionCard(
+        self.card_rec_full = ActionCard(
             "전체 화면 녹화",
             "모니터 전체 화면을 고화질로 즉시 녹화",
             self.settings.hk_record_toggle,
@@ -383,19 +421,19 @@ class SnapCamMainWindow(QMainWindow):
             "#E11D48",
             page,
         )
-        card_rec_full.clicked.connect(self.toggle_fullscreen_recording)
+        self.card_rec_full.clicked.connect(self.toggle_fullscreen_recording)
 
-        card_shot_area = ActionCard(
+        self.card_shot_area = ActionCard(
             "영역 스크린샷 (Lightshot)",
-            "드래그 캡처 후 화살표·형광펜·모자이크·고정 편집",
+            "화살표 · 형광펜 · 모자이크 · 블러 · 화면 고정",
             self.settings.hk_capture_area,
             "camera",
             ACCENT_BLUE,
             page,
         )
-        card_shot_area.clicked.connect(self.start_area_screenshot)
+        self.card_shot_area.clicked.connect(self.start_area_screenshot)
 
-        card_shot_full = ActionCard(
+        self.card_shot_full = ActionCard(
             "전체 화면 즉시 캡처",
             "현재 화면 전체를 즉시 저장하고 클립보드 복사",
             self.settings.hk_capture_full,
@@ -403,75 +441,151 @@ class SnapCamMainWindow(QMainWindow):
             ACCENT_PURPLE,
             page,
         )
-        card_shot_full.clicked.connect(self.capture_fullscreen_instant)
+        self.card_shot_full.clicked.connect(self.capture_fullscreen_instant)
 
-        grid.addWidget(card_rec_area, 0, 0)
-        grid.addWidget(card_rec_full, 0, 1)
-        grid.addWidget(card_shot_area, 1, 0)
-        grid.addWidget(card_shot_full, 1, 1)
+        grid.addWidget(self.card_rec_area, 0, 0)
+        grid.addWidget(self.card_rec_full, 0, 1)
+        grid.addWidget(self.card_shot_area, 1, 0)
+        grid.addWidget(self.card_shot_full, 1, 1)
         lay.addLayout(grid)
 
-        # Current preset strip
-        info_card = QFrame(page)
-        info_card.setStyleSheet(
-            f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 12px; }}"
-        )
-        info_lay = QHBoxLayout(info_card)
-        info_lay.setContentsMargins(16, 12, 16, 12)
-        info_lay.setSpacing(16)
-
-        self.home_summary_lbl = QLabel("", info_card)
-        self.home_summary_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; background: transparent; border: none;")
-        info_lay.addWidget(self.home_summary_lbl, 1)
-
-        quick_lib_btn = QPushButton("최근 파일 보기 →", info_card)
-        quick_lib_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        quick_lib_btn.clicked.connect(lambda: self._switch_page(1))
-        info_lay.addWidget(quick_lib_btn)
-        lay.addWidget(info_card)
-
-        # Tips card
-        tip_card = QFrame(page)
-        tip_card.setStyleSheet(
+        # Quick power-tools strip (GIF toggle, Last region, 3s delayed capture)
+        quick_bar = QFrame(page)
+        quick_bar.setStyleSheet(
             f"QFrame {{ background: {BG_SURFACE}; border: 1px solid {BORDER}; border-radius: 12px; }}"
         )
-        tip_lay = QVBoxLayout(tip_card)
-        tip_lay.setContentsMargins(16, 12, 16, 12)
-        tip_lay.setSpacing(5)
-        tip_title = QLabel("꿀팁 · 단축키 안내", tip_card)
-        tip_title.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 13px; background: transparent; border: none;")
-        tip_lay.addWidget(tip_title)
-        tips = QLabel(
-            f"• <b>{self.settings.hk_capture_area}</b>: 영역 스크린샷  |  "
-            f"<b>{self.settings.hk_capture_full}</b>: 전체 캡처  |  "
-            f"<b>{self.settings.hk_record_toggle}</b>: 녹화 시작/중지  |  "
-            f"<b>{self.settings.hk_record_pause}</b>: 일시정지/재개\n"
-            "• 스크린샷 편집 중 <b>마우스 휠</b>로 선 굵기 조절, <b>1~9</b> 키로 도구 전환, "
-            "<b>P</b> 키로 화면 고정(포스트잇), 선택 전 <b>C</b> 키로 픽셀 HEX 색상 복사!",
-            tip_card,
+        qb_lay = QHBoxLayout(quick_bar)
+        qb_lay.setContentsMargins(12, 9, 12, 9)
+        qb_lay.setSpacing(8)
+
+        self.btn_fmt_toggle = QPushButton(quick_bar)
+        self.btn_fmt_toggle.setIcon(icon("gif", "#FFFFFF", 15))
+        self.btn_fmt_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fmt_toggle.setToolTip("클릭하여 MP4 영상 / GIF 움짤 녹화 모드 전환")
+        self.btn_fmt_toggle.clicked.connect(self._toggle_record_format_quick)
+        qb_lay.addWidget(self.btn_fmt_toggle)
+
+        self.btn_last_region = QPushButton("  마지막 영역 바로 녹화", quick_bar)
+        self.btn_last_region.setIcon(icon("repeat", "#CBD5E1", 14))
+        self.btn_last_region.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_last_region.setToolTip("직전에 선택했던 영역으로 바로 녹화 시작")
+        self.btn_last_region.clicked.connect(self.start_last_region_recording)
+        qb_lay.addWidget(self.btn_last_region)
+
+        btn_delay_shot = QPushButton("  3초 뒤 영역 캡처", quick_bar)
+        btn_delay_shot.setIcon(icon("timer", "#38BDF8", 14))
+        btn_delay_shot.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_delay_shot.setToolTip("메뉴나 마우스 호버 팝업을 캡처할 때 3초 카운트다운 후 화면 얼리기")
+        btn_delay_shot.clicked.connect(lambda: self.start_delayed_screenshot(3))
+        qb_lay.addWidget(btn_delay_shot)
+
+        qb_lay.addStretch()
+
+        self.home_summary_lbl = QLabel("", quick_bar)
+        self.home_summary_lbl.setStyleSheet(f"color: {TEXT_MUTED}; font-size: 11px; background: transparent; border: none;")
+        qb_lay.addWidget(self.home_summary_lbl)
+        lay.addWidget(quick_bar)
+
+        # Recent captures preview strip
+        rec_hdr = QHBoxLayout()
+        rh_lbl = QLabel("최근 녹화 · 스크린샷", page)
+        rh_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #E2E8F0;")
+        rec_hdr.addWidget(rh_lbl)
+        rec_hdr.addStretch()
+        btn_all_lib = QPushButton("전체 보기 →", page)
+        btn_all_lib.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_all_lib.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: none; color: {ACCENT_BLUE}; font-weight: 600; padding: 2px 6px; }}"
+            f"QPushButton:hover {{ color: #60A5FA; }}"
         )
-        tips.setWordWrap(True)
-        tips.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; line-height: 1.5; background: transparent; border: none;")
-        tip_lay.addWidget(tips)
-        lay.addWidget(tip_card)
+        btn_all_lib.clicked.connect(lambda: self._switch_page(1))
+        rec_hdr.addWidget(btn_all_lib)
+        lay.addLayout(rec_hdr)
+
+        self._home_recent_box = QWidget(page)
+        self._home_recent_lay = QHBoxLayout(self._home_recent_box)
+        self._home_recent_lay.setContentsMargins(0, 0, 0, 0)
+        self._home_recent_lay.setSpacing(10)
+        lay.addWidget(self._home_recent_box)
 
         lay.addStretch()
         self._refresh_home_summary()
-        return page
+        self._refresh_home_recent()
+        return scroll
+
+    def _toggle_record_format_quick(self) -> None:
+        self.settings.record_format = "gif" if self.settings.record_format == "mp4" else "mp4"
+        self.settings.save()
+        if hasattr(self, "cb_rec_fmt"):
+            self.cb_rec_fmt.blockSignals(True)
+            self.cb_rec_fmt.setCurrentIndex(1 if self.settings.record_format == "gif" else 0)
+            self.cb_rec_fmt.blockSignals(False)
+        self._refresh_home_summary()
+        mode_name = "GIF 움짤 모드" if self.settings.record_format == "gif" else "MP4 고화질 영상 모드"
+        self._show_toast("녹화 포맷 전환", f"{mode_name}로 설정되었습니다.", ACCENT_CYAN if self.settings.record_format == "gif" else ACCENT_RED)
 
     def _refresh_home_summary(self) -> None:
-        q_map = {"ultra": "최고 화질", "high": "고화질", "medium": "보통 화질"}
-        mic_txt = self.settings.audio_device if (self.settings.audio_enabled and self.settings.audio_device) else "마이크 꺼짐"
-        self.home_summary_lbl.setText(
-            f"녹화: {self.settings.fps} FPS · {q_map.get(self.settings.quality, '고화질')} · {mic_txt}   |   "
-            f"캡처: {self.settings.image_format.upper()} · 저장 위치: {self.settings.save_dir}"
-        )
+        is_gif = self.settings.record_format == "gif"
+        if is_gif:
+            self.btn_fmt_toggle.setText("  녹화 포맷: GIF 움짤")
+            self.btn_fmt_toggle.setStyleSheet(
+                f"QPushButton {{ background: rgba(6, 182, 212, 0.22); border: 1px solid {ACCENT_CYAN}; "
+                f"color: #CFFAFE; border-radius: 9px; padding: 6px 12px; font-weight: 700; font-size: 12px; }}"
+            )
+        else:
+            self.btn_fmt_toggle.setText("  녹화 포맷: MP4 영상")
+            self.btn_fmt_toggle.setStyleSheet(
+                f"QPushButton {{ background: {BG_CARD}; border: 1px solid {BORDER}; "
+                f"color: {TEXT_PRIMARY}; border-radius: 9px; padding: 6px 12px; font-weight: 600; font-size: 12px; }}"
+                f"QPushButton:hover {{ border-color: {BORDER_LIGHT}; }}"
+            )
 
-    # --- Page 1: Library ---
+        has_last = len(self.settings.last_region) == 4
+        self.btn_last_region.setEnabled(has_last)
+        if has_last:
+            _, _, lw, lh = self.settings.last_region
+            self.btn_last_region.setText(f"  마지막 영역 ({lw}×{lh})")
+        else:
+            self.btn_last_region.setText("  마지막 영역 없음")
+
+        self.card_rec_full.kbd_lbl.setText(self.settings.hk_record_toggle)
+        self.card_shot_area.kbd_lbl.setText(self.settings.hk_capture_area)
+        self.card_shot_full.kbd_lbl.setText(self.settings.hk_capture_full)
+
+        mic_txt = "마이크 ON" if (self.settings.audio_enabled and self.settings.audio_device) else "음소거"
+        fps_txt = f"{self.settings.gif_fps} FPS" if is_gif else f"{self.settings.fps} FPS"
+        self.home_summary_lbl.setText(f"{fps_txt} · {mic_txt} · {self.settings.image_format.upper()}")
+
+    def _refresh_home_recent(self) -> None:
+        while self._home_recent_lay.count():
+            item = self._home_recent_lay.takeAt(0)
+            w = item.widget()
+            if w:
+                w.deleteLater()
+
+        files = self._scan_saved_files("all")[:4]
+        if not files:
+            empty = QLabel("아직 저장된 파일이 없습니다. 위 카드나 단축키로 첫 캡처를 시작해 보세요!", self._home_recent_box)
+            empty.setStyleSheet(
+                f"color: {TEXT_MUTED}; background: {BG_SURFACE}; border: 1px dashed {BORDER}; "
+                f"border-radius: 12px; padding: 24px; font-size: 12px;"
+            )
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._home_recent_lay.addWidget(empty, 1)
+            return
+
+        for p in files:
+            self._home_recent_lay.addWidget(self._make_media_card(p, compact=True), 1)
+        if len(files) < 4:
+            self._home_recent_lay.addStretch(4 - len(files))
+
+    # =========================================================================
+    # Page 1: Library (3-column thumbnail card grid)
+    # =========================================================================
     def _build_library_page(self) -> QWidget:
         page = QWidget()
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setContentsMargins(28, 22, 28, 22)
         lay.setSpacing(14)
 
         header = QHBoxLayout()
@@ -482,8 +596,9 @@ class SnapCamMainWindow(QMainWindow):
 
         self._lib_filter = "all"
         self._filter_btns: dict[str, QPushButton] = {}
-        for key, label in [("all", "전체"), ("video", "녹화 영상"), ("image", "스크린샷")]:
+        for key, label in [("all", "전체"), ("video", "MP4 영상"), ("gif", "GIF 움짤"), ("image", "스크린샷")]:
             b = QPushButton(label, page)
+            b.setProperty("pill", "true")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setChecked(key == "all")
@@ -503,9 +618,9 @@ class SnapCamMainWindow(QMainWindow):
         scroll = QScrollArea(page)
         scroll.setWidgetResizable(True)
         self._lib_container = QWidget()
-        self._lib_layout = QVBoxLayout(self._lib_container)
-        self._lib_layout.setContentsMargins(0, 0, 6, 0)
-        self._lib_layout.setSpacing(8)
+        self._lib_grid = QGridLayout(self._lib_container)
+        self._lib_grid.setContentsMargins(0, 0, 6, 0)
+        self._lib_grid.setSpacing(12)
         scroll.setWidget(self._lib_container)
         lay.addWidget(scroll, 1)
         return page
@@ -516,120 +631,181 @@ class SnapCamMainWindow(QMainWindow):
             b.setChecked(k == key)
         self._refresh_library()
 
-    def _refresh_library(self) -> None:
-        while self._lib_layout.count():
-            item = self._lib_layout.takeAt(0)
-            w = item.widget()
-            if w:
-                w.deleteLater()
-
+    def _scan_saved_files(self, kind: str) -> List[Path]:
         save_dir = self.settings.ensure_dirs()
         exts_vid = {".mp4", ".mkv", ".webm", ".avi"}
+        exts_gif = {".gif"}
         exts_img = {".png", ".jpg", ".jpeg", ".bmp"}
-
         files: List[Path] = []
         for p in save_dir.iterdir():
             if not p.is_file():
                 continue
             ext = p.suffix.lower()
-            if self._lib_filter == "video" and ext not in exts_vid:
+            if kind == "video" and ext not in exts_vid:
                 continue
-            if self._lib_filter == "image" and ext not in exts_img:
+            if kind == "gif" and ext not in exts_gif:
                 continue
-            if ext in exts_vid or ext in exts_img:
+            if kind == "image" and ext not in exts_img:
+                continue
+            if ext in (exts_vid | exts_gif | exts_img):
                 files.append(p)
+        files.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+        return files
 
-        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    def _refresh_library(self) -> None:
+        while self._lib_grid.count():
+            item = self._lib_grid.takeAt(0)
+            w = item.widget()
+            if w:
+                w.deleteLater()
 
+        files = self._scan_saved_files(self._lib_filter)
         if not files:
-            empty = QLabel("저장된 녹화 영상이나 스크린샷이 아직 없습니다.\n홈 화면이나 단축키로 첫 캡처를 시작해보세요!", self._lib_container)
+            empty = QLabel("저장된 파일이 없습니다.\n홈 화면이나 단축키로 녹화·캡처를 시작해 보세요!", self._lib_container)
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setStyleSheet(f"color: {TEXT_MUTED}; padding: 60px; font-size: 13px;")
-            self._lib_layout.addWidget(empty)
-            self._lib_layout.addStretch()
+            empty.setStyleSheet(f"color: {TEXT_MUTED}; padding: 70px; font-size: 13px;")
+            self._lib_grid.addWidget(empty, 0, 0, 1, 3)
             return
 
-        for p in files[:60]:
-            self._lib_layout.addWidget(self._make_file_row(p))
-        self._lib_layout.addStretch()
+        cols = 3
+        for idx, p in enumerate(files[:48]):
+            r, c = divmod(idx, cols)
+            self._lib_grid.addWidget(self._make_media_card(p, compact=False), r, c)
+        self._lib_grid.setRowStretch((len(files[:48]) // cols) + 1, 1)
 
-    def _make_file_row(self, path: Path) -> QWidget:
-        is_vid = path.suffix.lower() in {".mp4", ".mkv", ".webm", ".avi"}
-        row = QFrame(self._lib_container)
-        row.setStyleSheet(
-            f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 10px; }}"
+    def _make_media_card(self, path: Path, compact: bool = False) -> QWidget:
+        ext = path.suffix.lower()
+        is_vid = ext in {".mp4", ".mkv", ".webm", ".avi"}
+        is_gif = ext == ".gif"
+        is_img = not is_vid and not is_gif
+
+        card = QFrame()
+        card.setStyleSheet(
+            f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 12px; }}"
             f"QFrame:hover {{ border-color: {BORDER_LIGHT}; }}"
         )
-        lay = QHBoxLayout(row)
-        lay.setContentsMargins(12, 8, 12, 8)
-        lay.setSpacing(12)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(7)
 
-        # Thumbnail
-        thumb = QLabel(row)
-        thumb.setFixedSize(64, 42)
-        thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        thumb.setStyleSheet(f"background: {BG_BASE}; border-radius: 6px; border: none;")
+        # Thumbnail preview button (clickable to open)
+        thumb_h = 84 if compact else 112
+        thumb = QPushButton(card)
+        thumb.setFixedHeight(thumb_h)
+        thumb.setCursor(Qt.CursorShape.PointingHandCursor)
+        thumb.setStyleSheet(
+            f"QPushButton {{ background: {BG_INPUT}; border: none; border-radius: 8px; padding: 0; }}"
+            f"QPushButton:hover {{ background: #1A2030; }}"
+        )
+        thumb.clicked.connect(lambda checked=False, f=path: os.startfile(str(f)))
+
         if is_vid:
-            thumb.setPixmap(icon("video", ACCENT_RED, 22).pixmap(22, 22))
+            thumb.setIcon(icon("video", ACCENT_RED, 30))
+            thumb.setIconSize(QSize(30, 30))
         else:
             pm = QPixmap(str(path))
             if not pm.isNull():
-                thumb.setPixmap(pm.scaled(64, 42, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                scaled = pm.scaled(220, thumb_h - 6, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                thumb.setIcon(QIcon_from_pm(scaled))
+                thumb.setIconSize(scaled.size())
             else:
-                thumb.setPixmap(icon("gallery", ACCENT_BLUE, 22).pixmap(22, 22))
+                thumb.setIcon(icon("gif" if is_gif else "gallery", ACCENT_CYAN if is_gif else ACCENT_BLUE, 28))
+                thumb.setIconSize(QSize(28, 28))
         lay.addWidget(thumb)
 
-        # Metadata
-        meta = QVBoxLayout()
-        meta.setSpacing(2)
-        name_lbl = QLabel(path.name, row)
-        name_lbl.setStyleSheet("color: #F1F5F9; font-weight: 600; font-size: 13px; background: transparent; border: none;")
+        # Title + badge
         stat = path.stat()
-        dt_str = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
-        sub_lbl = QLabel(f"{'동영상' if is_vid else '이미지'} · {format_size(stat.st_size)} · {dt_str}", row)
-        sub_lbl.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px; background: transparent; border: none;")
-        meta.addWidget(name_lbl)
-        meta.addWidget(sub_lbl)
-        lay.addLayout(meta, 1)
+        badge_txt, badge_col = ("MP4", ACCENT_RED) if is_vid else (("GIF", ACCENT_CYAN) if is_gif else ("IMG", ACCENT_BLUE))
+        title_row = QHBoxLayout()
+        title_row.setSpacing(6)
+        b_lbl = QLabel(badge_txt, card)
+        b_lbl.setStyleSheet(
+            f"background: {badge_col}; color: #FFFFFF; border-radius: 4px; "
+            f"padding: 1px 5px; font-size: 10px; font-weight: 700; border: none;"
+        )
+        title_row.addWidget(b_lbl)
+        name_lbl = QLabel(path.name, card)
+        name_lbl.setStyleSheet("color: #F1F5F9; font-weight: 600; font-size: 12px; background: transparent; border: none;")
+        name_lbl.setMaximumWidth(145 if compact else 185)
+        title_row.addWidget(name_lbl, 1)
+        lay.addLayout(title_row)
 
-        # Actions
-        btn_open = QPushButton("열기", row)
+        dt_str = datetime.fromtimestamp(stat.st_mtime).strftime("%m/%d %H:%M")
+        meta = QLabel(f"{format_size(stat.st_size)} · {dt_str}", card)
+        meta.setStyleSheet(f"color: {TEXT_MUTED}; font-size: 11px; background: transparent; border: none;")
+        lay.addWidget(meta)
+
+        # Action buttons row
+        act_row = QHBoxLayout()
+        act_row.setSpacing(4)
+        mini_css = (
+            f"QPushButton {{ background: {BG_SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; padding: 4px; }}"
+            f"QPushButton:hover {{ background: {BG_CARD_HOVER}; border-color: {BORDER_LIGHT}; }}"
+        )
+
+        btn_open = QPushButton("열기", card)
         btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_open.setStyleSheet(
+            f"QPushButton {{ background: {BG_SURFACE}; border: 1px solid {BORDER}; border-radius: 6px; "
+            f"padding: 4px 8px; font-size: 11px; color: {TEXT_PRIMARY}; }}"
+            f"QPushButton:hover {{ background: {BG_CARD_HOVER}; }}"
+        )
         btn_open.clicked.connect(lambda checked=False, f=path: os.startfile(str(f)))
-        lay.addWidget(btn_open)
+        act_row.addWidget(btn_open, 1)
 
-        if not is_vid:
-            btn_copy = QPushButton(row)
-            btn_copy.setIcon(icon("copy", "#CBD5E1", 15))
-            btn_copy.setToolTip("클립보드 복사")
-            btn_copy.setFixedSize(32, 32)
-            btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_copy.clicked.connect(lambda checked=False, f=path: self._copy_file_image(f))
-            lay.addWidget(btn_copy)
+        if is_img:
+            btn_cp = QPushButton(card)
+            btn_cp.setIcon(icon("copy", "#CBD5E1", 13))
+            btn_cp.setToolTip("클립보드 복사")
+            btn_cp.setFixedSize(26, 26)
+            btn_cp.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_cp.setStyleSheet(mini_css)
+            btn_cp.clicked.connect(lambda checked=False, f=path: self._copy_file_image(f))
+            act_row.addWidget(btn_cp)
 
-        btn_folder = QPushButton(row)
-        btn_folder.setIcon(icon("folder", "#CBD5E1", 15))
-        btn_folder.setToolTip("탐색기에서 위치 열기")
-        btn_folder.setFixedSize(32, 32)
-        btn_folder.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_folder.clicked.connect(lambda checked=False, f=path: subprocess.Popen(["explorer", "/select,", str(f)]))
-        lay.addWidget(btn_folder)
+            btn_pin = QPushButton(card)
+            btn_pin.setIcon(icon("pin", "#38BDF8", 13))
+            btn_pin.setToolTip("화면에 고정 (포스트잇)")
+            btn_pin.setFixedSize(26, 26)
+            btn_pin.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_pin.setStyleSheet(mini_css)
+            btn_pin.clicked.connect(lambda checked=False, f=path: self._pin_file_image(f))
+            act_row.addWidget(btn_pin)
 
-        btn_del = QPushButton(row)
-        btn_del.setIcon(icon("trash", "#FF6B76", 15))
-        btn_del.setToolTip("파일 삭제")
-        btn_del.setFixedSize(32, 32)
-        btn_del.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_del.clicked.connect(lambda checked=False, f=path: self._delete_file(f))
-        lay.addWidget(btn_del)
+        if not compact:
+            btn_dir = QPushButton(card)
+            btn_dir.setIcon(icon("folder", "#CBD5E1", 13))
+            btn_dir.setToolTip("탐색기에서 위치 열기")
+            btn_dir.setFixedSize(26, 26)
+            btn_dir.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_dir.setStyleSheet(mini_css)
+            btn_dir.clicked.connect(lambda checked=False, f=path: subprocess.Popen(["explorer", "/select,", str(f)]))
+            act_row.addWidget(btn_dir)
 
-        return row
+            btn_del = QPushButton(card)
+            btn_del.setIcon(icon("trash", "#FF6B76", 13))
+            btn_del.setToolTip("삭제")
+            btn_del.setFixedSize(26, 26)
+            btn_del.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_del.setStyleSheet(mini_css)
+            btn_del.clicked.connect(lambda checked=False, f=path: self._delete_file(f))
+            act_row.addWidget(btn_del)
+
+        lay.addLayout(act_row)
+        return card
 
     def _copy_file_image(self, path: Path) -> None:
         pm = QPixmap(str(path))
         if not pm.isNull():
             QApplication.clipboard().setPixmap(pm)
             self._show_toast("클립보드 복사 완료", path.name, ACCENT_BLUE)
+
+    def _pin_file_image(self, path: Path) -> None:
+        pm = QPixmap(str(path))
+        if not pm.isNull():
+            primary = QGuiApplication.primaryScreen()
+            pos = primary.availableGeometry().center() - QPoint(pm.width() // 4, pm.height() // 4) if primary else QPoint(200, 200)
+            self._on_shot_pinned(pm, pos)
 
     def _delete_file(self, path: Path) -> None:
         ans = QMessageBox.question(
@@ -642,96 +818,109 @@ class SnapCamMainWindow(QMainWindow):
             try:
                 path.unlink(missing_ok=True)
                 self._refresh_library()
+                self._refresh_home_recent()
             except Exception as exc:
                 QMessageBox.warning(self, "삭제 실패", str(exc))
 
-    # --- Page 2: Recording Settings ---
+    # =========================================================================
+    # Page 2: Recording Settings
+    # =========================================================================
     def _build_rec_settings_page(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
         page = QWidget()
+        scroll.setWidget(page)
+
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setContentsMargins(28, 22, 28, 24)
         lay.setSpacing(16)
 
         h1 = QLabel("녹화 설정", page)
         h1.setStyleSheet("font-size: 20px; font-weight: 800;")
         lay.addWidget(h1)
 
-        card = QFrame(page)
-        card.setStyleSheet(f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 12px; }}")
-        grid = QGridLayout(card)
-        grid.setContentsMargins(20, 18, 20, 18)
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(14)
+        # Card 1: Video & Format
+        card1 = self._section_card("영상 · 포맷", page)
+        g1 = QGridLayout()
+        g1.setHorizontalSpacing(18)
+        g1.setVerticalSpacing(12)
+        card1.layout().addLayout(g1)
 
-        def _lbl(text: str) -> QLabel:
-            l = QLabel(text, card)
-            l.setStyleSheet("color: #E2E8F0; font-weight: 600; background: transparent; border: none;")
-            return l
+        g1.addWidget(self._field_lbl("녹화 출력 포맷"), 0, 0)
+        self.cb_rec_fmt = QComboBox()
+        self.cb_rec_fmt.addItems(["MP4 고화질 영상 (H.264)", "GIF 움짤 애니메이션 (자동 팔레트 최적화)"])
+        self.cb_rec_fmt.setCurrentIndex(1 if self.settings.record_format == "gif" else 0)
+        self.cb_rec_fmt.currentIndexChanged.connect(self._save_rec_settings)
+        g1.addWidget(self.cb_rec_fmt, 0, 1)
 
-        # FPS
-        grid.addWidget(_lbl("프레임 속도 (FPS)"), 0, 0)
-        self.cb_fps = QComboBox(card)
+        g1.addWidget(self._field_lbl("MP4 프레임 속도"), 1, 0)
+        self.cb_fps = QComboBox()
         self.cb_fps.addItems(["24 FPS (저용량)", "30 FPS (표준 권장)", "60 FPS (부드러움)"])
-        fps_idx = {24: 0, 30: 1, 60: 2}.get(self.settings.fps, 1)
-        self.cb_fps.setCurrentIndex(fps_idx)
+        self.cb_fps.setCurrentIndex({24: 0, 30: 1, 60: 2}.get(self.settings.fps, 1))
         self.cb_fps.currentIndexChanged.connect(self._save_rec_settings)
-        grid.addWidget(self.cb_fps, 0, 1)
+        g1.addWidget(self.cb_fps, 1, 1)
 
-        # Quality
-        grid.addWidget(_lbl("영상 화질"), 1, 0)
-        self.cb_quality = QComboBox(card)
+        g1.addWidget(self._field_lbl("GIF 프레임 속도"), 2, 0)
+        self.cb_gif_fps = QComboBox()
+        self.cb_gif_fps.addItems(["10 FPS (초경량)", "12 FPS (권장)", "15 FPS (부드러운 움짤)"])
+        self.cb_gif_fps.setCurrentIndex({10: 0, 12: 1, 15: 2}.get(self.settings.gif_fps, 1))
+        self.cb_gif_fps.currentIndexChanged.connect(self._save_rec_settings)
+        g1.addWidget(self.cb_gif_fps, 2, 1)
+
+        g1.addWidget(self._field_lbl("MP4 영상 화질"), 3, 0)
+        self.cb_quality = QComboBox()
         self.cb_quality.addItems(["최고 화질 (CRF 18)", "고화질 권장 (CRF 22)", "보통 화질 / 저용량 (CRF 26)"])
-        q_idx = {"ultra": 0, "high": 1, "medium": 2}.get(self.settings.quality, 1)
-        self.cb_quality.setCurrentIndex(q_idx)
+        self.cb_quality.setCurrentIndex({"ultra": 0, "high": 1, "medium": 2}.get(self.settings.quality, 1))
         self.cb_quality.currentIndexChanged.connect(self._save_rec_settings)
-        grid.addWidget(self.cb_quality, 1, 1)
+        g1.addWidget(self.cb_quality, 3, 1)
 
-        # Countdown
-        grid.addWidget(_lbl("녹화 시작 카운트다운"), 2, 0)
-        self.cb_countdown = QComboBox(card)
+        g1.addWidget(self._field_lbl("녹화 시작 카운트다운"), 4, 0)
+        self.cb_countdown = QComboBox()
         self.cb_countdown.addItems(["바로 시작 (0초)", "3초 카운트다운"])
         self.cb_countdown.setCurrentIndex(1 if self.settings.countdown_seconds >= 3 else 0)
         self.cb_countdown.currentIndexChanged.connect(self._save_rec_settings)
-        grid.addWidget(self.cb_countdown, 2, 1)
+        g1.addWidget(self.cb_countdown, 4, 1)
+        g1.setColumnStretch(1, 1)
+        lay.addWidget(card1)
 
-        # Mouse cursor
-        self.chk_mouse = QCheckBox("녹화 영상에 마우스 커서 표시", card)
+        # Card 2: Audio & Convenience
+        card2 = self._section_card("오디오 · 편의 옵션", page)
+        c2_lay = card2.layout()
+
+        self.chk_mouse = ToggleSwitch("녹화 영상에 마우스 커서 표시")
         self.chk_mouse.setChecked(self.settings.draw_mouse)
         self.chk_mouse.toggled.connect(self._save_rec_settings)
-        grid.addWidget(self.chk_mouse, 3, 0, 1, 2)
+        c2_lay.addWidget(self.chk_mouse)
 
-        # Hide window on record
-        self.chk_hide_rec = QCheckBox("녹화 시작 시 메인 창 자동으로 최소화", card)
+        self.chk_hide_rec = ToggleSwitch("녹화 시작 시 메인 창 자동으로 최소화")
         self.chk_hide_rec.setChecked(self.settings.hide_main_on_record)
         self.chk_hide_rec.toggled.connect(self._save_rec_settings)
-        grid.addWidget(self.chk_hide_rec, 4, 0, 1, 2)
+        c2_lay.addWidget(self.chk_hide_rec)
 
-        # Audio section
-        self.chk_audio = QCheckBox("마이크 소리 함께 녹음", card)
+        self.chk_audio = ToggleSwitch("마이크 소리 함께 녹음 (MP4 모드)")
         self.chk_audio.setChecked(self.settings.audio_enabled)
         self.chk_audio.toggled.connect(self._save_rec_settings)
-        grid.addWidget(self.chk_audio, 5, 0, 1, 2)
+        c2_lay.addWidget(self.chk_audio)
 
-        grid.addWidget(_lbl("마이크 장치"), 6, 0)
         mic_row = QHBoxLayout()
-        self.cb_audio_dev = QComboBox(card)
+        mic_row.addWidget(self._field_lbl("마이크 장치"))
+        self.cb_audio_dev = QComboBox()
         self._populate_audio_devices()
         self.cb_audio_dev.currentIndexChanged.connect(self._save_rec_settings)
         mic_row.addWidget(self.cb_audio_dev, 1)
 
-        btn_mic_ref = QPushButton(card)
+        btn_mic_ref = QPushButton()
         btn_mic_ref.setIcon(icon("refresh", "#CBD5E1", 15))
         btn_mic_ref.setFixedSize(36, 36)
         btn_mic_ref.setToolTip("오디오 장치 다시 검색")
         btn_mic_ref.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_mic_ref.clicked.connect(self._populate_audio_devices)
         mic_row.addWidget(btn_mic_ref)
-        grid.addLayout(mic_row, 6, 1)
+        c2_lay.addLayout(mic_row)
 
-        grid.setColumnStretch(1, 1)
-        lay.addWidget(card)
+        lay.addWidget(card2)
         lay.addStretch()
-        return page
+        return scroll
 
     def _populate_audio_devices(self) -> None:
         self.cb_audio_dev.blockSignals(True)
@@ -748,7 +937,9 @@ class SnapCamMainWindow(QMainWindow):
         self.cb_audio_dev.blockSignals(False)
 
     def _save_rec_settings(self) -> None:
+        self.settings.record_format = "gif" if self.cb_rec_fmt.currentIndex() == 1 else "mp4"
         self.settings.fps = [24, 30, 60][self.cb_fps.currentIndex()]
+        self.settings.gif_fps = [10, 12, 15][self.cb_gif_fps.currentIndex()]
         self.settings.quality = ["ultra", "high", "medium"][self.cb_quality.currentIndex()]
         self.settings.countdown_seconds = 3 if self.cb_countdown.currentIndex() == 1 else 0
         self.settings.draw_mouse = self.chk_mouse.isChecked()
@@ -759,83 +950,135 @@ class SnapCamMainWindow(QMainWindow):
         self.settings.save()
         self._refresh_home_summary()
 
-    # --- Page 3: Capture & General Settings ---
+    # =========================================================================
+    # Page 3: Capture, Hotkeys & General Settings
+    # =========================================================================
     def _build_general_settings_page(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
         page = QWidget()
+        scroll.setWidget(page)
+
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setContentsMargins(28, 22, 28, 24)
         lay.setSpacing(16)
 
         h1 = QLabel("캡처 · 일반 설정", page)
         h1.setStyleSheet("font-size: 20px; font-weight: 800;")
         lay.addWidget(h1)
 
-        card = QFrame(page)
-        card.setStyleSheet(f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 12px; }}")
-        grid = QGridLayout(card)
-        grid.setContentsMargins(20, 18, 20, 18)
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(14)
+        # Card 1: Screenshot & App Behavior
+        card1 = self._section_card("스크린샷 · 저장", page)
+        g1 = QGridLayout()
+        g1.setHorizontalSpacing(18)
+        g1.setVerticalSpacing(12)
+        card1.layout().addLayout(g1)
 
-        def _lbl(text: str) -> QLabel:
-            l = QLabel(text, card)
-            l.setStyleSheet("color: #E2E8F0; font-weight: 600; background: transparent; border: none;")
-            return l
-
-        # Save dir
-        grid.addWidget(_lbl("저장 폴더"), 0, 0)
+        g1.addWidget(self._field_lbl("저장 폴더"), 0, 0)
         dir_row = QHBoxLayout()
-        self.le_save_dir = QLineEdit(self.settings.save_dir, card)
+        self.le_save_dir = QLineEdit(self.settings.save_dir)
         self.le_save_dir.setReadOnly(True)
         dir_row.addWidget(self.le_save_dir, 1)
-        btn_browse = QPushButton("변경...", card)
+        btn_browse = QPushButton("변경...")
         btn_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_browse.clicked.connect(self._choose_save_dir)
         dir_row.addWidget(btn_browse)
-        grid.addLayout(dir_row, 0, 1)
+        g1.addLayout(dir_row, 0, 1)
 
-        # Image format
-        grid.addWidget(_lbl("스크린샷 포맷"), 1, 0)
-        self.cb_img_fmt = QComboBox(card)
+        g1.addWidget(self._field_lbl("스크린샷 포맷"), 1, 0)
+        self.cb_img_fmt = QComboBox()
         self.cb_img_fmt.addItems(["PNG (무손실 선명함)", "JPG (가벼운 용량)"])
         self.cb_img_fmt.setCurrentIndex(1 if self.settings.image_format == "jpg" else 0)
         self.cb_img_fmt.currentIndexChanged.connect(self._save_general_settings)
-        grid.addWidget(self.cb_img_fmt, 1, 1)
+        g1.addWidget(self.cb_img_fmt, 1, 1)
+        g1.setColumnStretch(1, 1)
 
-        # Auto copy
-        self.chk_auto_copy = QCheckBox("스크린샷 저장 시 클립보드에도 자동 복사", card)
+        self.chk_auto_copy = ToggleSwitch("스크린샷 저장 시 클립보드에도 자동 복사")
         self.chk_auto_copy.setChecked(self.settings.auto_copy_on_save)
         self.chk_auto_copy.toggled.connect(self._save_general_settings)
-        grid.addWidget(self.chk_auto_copy, 2, 0, 1, 2)
+        card1.layout().addWidget(self.chk_auto_copy)
 
-        # Magnifier
-        self.chk_magnifier = QCheckBox("캡처 영역 선택 시 픽셀 돋보기 & HEX 색상 표시", card)
+        self.chk_magnifier = ToggleSwitch("영역 선택 시 픽셀 돋보기 & HEX 색상 표시")
         self.chk_magnifier.setChecked(self.settings.show_magnifier)
         self.chk_magnifier.toggled.connect(self._save_general_settings)
-        grid.addWidget(self.chk_magnifier, 3, 0, 1, 2)
+        card1.layout().addWidget(self.chk_magnifier)
 
-        # Tray
-        self.chk_tray = QCheckBox("창을 닫을 때 시스템 트레이로 숨기기 (전역 단축키 유지)", card)
+        self.chk_tray = ToggleSwitch("창을 닫을 때 시스템 트레이로 숨기기 (전역 단축키 유지)")
         self.chk_tray.setChecked(self.settings.minimize_to_tray)
         self.chk_tray.toggled.connect(self._save_general_settings)
-        grid.addWidget(self.chk_tray, 4, 0, 1, 2)
+        card1.layout().addWidget(self.chk_tray)
+        lay.addWidget(card1)
 
-        # Desktop shortcut button
-        grid.addWidget(_lbl("바로가기"), 5, 0)
+        # Card 2: Customizable Global Hotkeys
+        card2 = self._section_card("전역 단축키 설정", page)
+        g2 = QGridLayout()
+        g2.setHorizontalSpacing(14)
+        g2.setVerticalSpacing(10)
+        card2.layout().addLayout(g2)
+
+        self.le_hk_area = QLineEdit(self.settings.hk_capture_area)
+        self.le_hk_full = QLineEdit(self.settings.hk_capture_full)
+        self.le_hk_rec = QLineEdit(self.settings.hk_record_toggle)
+        self.le_hk_pause = QLineEdit(self.settings.hk_record_pause)
+
+        for idx, (label, edit) in enumerate([
+            ("영역 스크린샷", self.le_hk_area),
+            ("전체 화면 캡처", self.le_hk_full),
+            ("녹화 시작 / 중지", self.le_hk_rec),
+            ("녹화 일시정지 / 재개", self.le_hk_pause),
+        ]):
+            r, c = divmod(idx, 2)
+            g2.addWidget(self._field_lbl(label), r, c * 2)
+            edit.setPlaceholderText("예: Ctrl+Shift+S 또는 F9")
+            g2.addWidget(edit, r, c * 2 + 1)
+
+        hk_btn_row = QHBoxLayout()
+        hk_hint = QLabel("예: Ctrl+Shift+S, Alt+1, F8, F9, PrintScreen", card2)
+        hk_hint.setStyleSheet(f"color: {TEXT_MUTED}; font-size: 11px; background: transparent; border: none;")
+        hk_btn_row.addWidget(hk_hint)
+        hk_btn_row.addStretch()
+        btn_apply_hk = QPushButton("  단축키 저장 및 적용")
+        btn_apply_hk.setIcon(icon("keyboard", "#FFFFFF", 14))
+        btn_apply_hk.setProperty("accent", "blue")
+        btn_apply_hk.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_apply_hk.clicked.connect(self._apply_hotkeys)
+        hk_btn_row.addWidget(btn_apply_hk)
+        card2.layout().addLayout(hk_btn_row)
+        lay.addWidget(card2)
+
+        # Card 3: Desktop Shortcut
+        card3 = self._section_card("바로가기", page)
         sc_row = QHBoxLayout()
-        btn_shortcut = QPushButton("  바탕화면에 바로가기 만들기", card)
+        sc_desc = QLabel("바탕화면에 새 SnapCam 아이콘이 적용된 바로가기를 생성합니다.", card3)
+        sc_desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px; background: transparent; border: none;")
+        sc_row.addWidget(sc_desc, 1)
+        btn_shortcut = QPushButton("  바탕화면에 바로가기 만들기")
         btn_shortcut.setIcon(icon("monitor", "#FFFFFF", 15))
         btn_shortcut.setProperty("accent", "blue")
         btn_shortcut.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_shortcut.clicked.connect(self._create_desktop_shortcut)
         sc_row.addWidget(btn_shortcut)
-        sc_row.addStretch()
-        grid.addLayout(sc_row, 5, 1)
+        card3.layout().addLayout(sc_row)
+        lay.addWidget(card3)
 
-        grid.setColumnStretch(1, 1)
-        lay.addWidget(card)
         lay.addStretch()
-        return page
+        return scroll
+
+    def _section_card(self, title: str, parent: QWidget) -> QFrame:
+        card = QFrame(parent)
+        card.setStyleSheet(f"QFrame {{ background: {BG_CARD}; border: 1px solid {BORDER}; border-radius: 13px; }}")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(18, 15, 18, 16)
+        lay.setSpacing(12)
+        t = QLabel(title, card)
+        t.setStyleSheet("color: #F8FAFC; font-size: 14px; font-weight: 700; background: transparent; border: none;")
+        lay.addWidget(t)
+        return card
+
+    def _field_lbl(self, text: str) -> QLabel:
+        l = QLabel(text)
+        l.setStyleSheet(f"color: {TEXT_SECONDARY}; font-weight: 600; font-size: 12px; background: transparent; border: none;")
+        return l
 
     def _choose_save_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(self, "저장 폴더 선택", self.settings.save_dir)
@@ -854,6 +1097,17 @@ class SnapCamMainWindow(QMainWindow):
         self.settings.save()
         self._refresh_home_summary()
 
+    def _apply_hotkeys(self) -> None:
+        self.settings.hk_capture_area = self.le_hk_area.text().strip() or "Ctrl+Shift+S"
+        self.settings.hk_capture_full = self.le_hk_full.text().strip() or "Ctrl+Shift+F"
+        self.settings.hk_record_toggle = self.le_hk_rec.text().strip() or "F9"
+        self.settings.hk_record_pause = self.le_hk_pause.text().strip() or "F10"
+        self.settings.save()
+        self.hotkey_mgr.unregister_all()
+        self._bind_all_hotkeys()
+        self._refresh_home_summary()
+        self._show_toast("단축키 적용 완료", "새 전역 단축키가 즉시 적용되었습니다.", ACCENT_GREEN)
+
     # =========================================================================
     # System Tray & Global Hotkeys
     # =========================================================================
@@ -868,6 +1122,7 @@ class SnapCamMainWindow(QMainWindow):
             "QMenu::item:selected { background: #3B82F6; }"
         )
         menu.addAction(f"영역 스크린샷 ({self.settings.hk_capture_area})", self.start_area_screenshot)
+        menu.addAction("3초 뒤 영역 스크린샷", lambda: self.start_delayed_screenshot(3))
         menu.addAction(f"전체 화면 캡처 ({self.settings.hk_capture_full})", self.capture_fullscreen_instant)
         menu.addSeparator()
         menu.addAction("영역 지정 녹화", self.start_region_recording)
@@ -896,6 +1151,9 @@ class SnapCamMainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.installNativeEventFilter(self.hotkey_mgr)
+        self._bind_all_hotkeys()
+
+    def _bind_all_hotkeys(self) -> None:
         self.hotkey_mgr.register(self.settings.hk_capture_area, self.start_area_screenshot)
         self.hotkey_mgr.register(self.settings.hk_capture_full, self.capture_fullscreen_instant)
         self.hotkey_mgr.register(self.settings.hk_record_toggle, self.toggle_fullscreen_recording)
@@ -904,6 +1162,17 @@ class SnapCamMainWindow(QMainWindow):
     # =========================================================================
     # Screenshot Flows (Lightshot-style)
     # =========================================================================
+    def start_delayed_screenshot(self, seconds: int = 3) -> None:
+        if self._screenshot_overlay is not None or self._countdown is not None:
+            return
+        if self.isVisible():
+            self.hide()
+            QApplication.processEvents()
+        cd = CountdownOverlay(seconds)
+        cd.finished.connect(self._open_screenshot_overlay)
+        self._countdown = cd
+        cd.show()
+
     def start_area_screenshot(self) -> None:
         if self._screenshot_overlay is not None:
             return
@@ -911,10 +1180,10 @@ class SnapCamMainWindow(QMainWindow):
         if was_visible:
             self.hide()
             QApplication.processEvents()
-        # Small delay so main window disappears cleanly before grabbing screen
         QTimer.singleShot(160 if was_visible else 10, self._open_screenshot_overlay)
 
     def _open_screenshot_overlay(self) -> None:
+        self._countdown = None
         overlay = ScreenshotOverlay(self.settings)
         overlay.saved.connect(self._on_shot_saved)
         overlay.copied.connect(lambda: self._show_toast("클립보드 복사 완료", "스크린샷이 클립보드에 복사되었습니다.", ACCENT_BLUE))
@@ -933,6 +1202,7 @@ class SnapCamMainWindow(QMainWindow):
         p = Path(path)
         extra = " (클립보드 복사됨)" if self.settings.auto_copy_on_save else ""
         self._show_toast("스크린샷 저장 완료", f"{p.name}{extra}", ACCENT_GREEN)
+        self._refresh_home_recent()
         if self.pages.currentIndex() == 1:
             self._refresh_library()
 
@@ -967,6 +1237,7 @@ class SnapCamMainWindow(QMainWindow):
             self._show_toast("전체 화면 캡처 완료", out_path.name, ACCENT_PURPLE)
             if was_visible:
                 self.show()
+            self._refresh_home_recent()
             if self.pages.currentIndex() == 1:
                 self._refresh_library()
 
@@ -993,8 +1264,23 @@ class SnapCamMainWindow(QMainWindow):
         sel.activateWindow()
         sel.raise_()
 
+    def start_last_region_recording(self) -> None:
+        if self.recorder.is_active:
+            self.recorder.stop()
+            return
+        if len(self.settings.last_region) != 4:
+            self.start_region_recording()
+            return
+        x, y, w, h = self.settings.last_region
+        if self.settings.hide_main_on_record and self.isVisible():
+            self.showMinimized()
+        self._begin_recording_with_optional_countdown(QRect(x, y, w, h))
+
     def _on_region_confirmed(self, logical_rect: QRect) -> None:
         self._region_selector = None
+        self.settings.last_region = [logical_rect.x(), logical_rect.y(), logical_rect.width(), logical_rect.height()]
+        self.settings.save()
+        self._refresh_home_summary()
         self._begin_recording_with_optional_countdown(logical_rect)
 
     def _on_region_cancelled(self) -> None:
@@ -1059,20 +1345,22 @@ class SnapCamMainWindow(QMainWindow):
         out = save_dir / timestamp_filename("SnapCam_Snap", "png")
         pm.save(str(out), "PNG")
         self._show_toast("녹화 중 스냅샷 저장", out.name, ACCENT_BLUE)
+        self._refresh_home_recent()
 
     def _on_rec_state_changed(self, state: str) -> None:
         labels = {
-            "idle": ("대기 중", TEXT_SECONDARY),
+            "idle": ("● 대기 중", TEXT_SECONDARY),
             "recording": ("● 녹화 중", ACCENT_RED),
             "paused": ("❚❚ 일시정지", ACCENT_AMBER),
-            "finalizing": ("저장 중...", ACCENT_BLUE),
+            "finalizing": ("변환 · 저장 중...", ACCENT_CYAN),
         }
-        txt, col = labels.get(state, ("대기 중", TEXT_SECONDARY))
+        txt, col = labels.get(state, ("● 대기 중", TEXT_SECONDARY))
         self.rec_status_badge.setText(txt)
         self.rec_status_badge.setStyleSheet(
             f"background: {BG_CARD}; color: {col}; border: 1px solid {col if state != 'idle' else BORDER}; "
             f"border-radius: 14px; padding: 6px 14px; font-size: 12px; font-weight: 700;"
         )
+        self.live_banner.setVisible(state in ("recording", "paused"))
         if self._rec_bar:
             self._rec_bar.set_state(state)
         if self._rec_border:
@@ -1089,10 +1377,14 @@ class SnapCamMainWindow(QMainWindow):
     def _on_rec_tick(self, elapsed: float, total_bytes: int) -> None:
         if self._rec_bar:
             self._rec_bar.update_stats(elapsed, total_bytes)
+        prefix = "❚❚ 일시정지" if self.recorder.state == "paused" else "● 녹화 중"
+        self.live_time_lbl.setText(f"{prefix}  {format_duration(elapsed)}  ({format_size(total_bytes)})")
 
     def _on_rec_finished(self, path: str) -> None:
         p = Path(path)
-        self._show_toast("녹화 저장 완료!", p.name, ACCENT_GREEN)
+        title = "GIF 움짤 저장 완료!" if p.suffix.lower() == ".gif" else "녹화 저장 완료!"
+        self._show_toast(title, p.name, ACCENT_GREEN)
+        self._refresh_home_recent()
         if self.pages.currentIndex() == 1:
             self._refresh_library()
 
@@ -1109,20 +1401,7 @@ class SnapCamMainWindow(QMainWindow):
         """Create a Windows Desktop shortcut (.lnk) pointing to SnapCam with custom icon."""
         try:
             app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-            ico_path = app_dir / "snapcam.ico"
-
-            # Generate .ico from app icon if not present
-            if not ico_path.exists():
-                try:
-                    from PIL import Image
-                    pm = self.app_icon.pixmap(128, 128)
-                    tmp_png = app_dir / "_tmp_icon.png"
-                    pm.save(str(tmp_png), "PNG")
-                    img = Image.open(tmp_png)
-                    img.save(str(ico_path), format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128)])
-                    tmp_png.unlink(missing_ok=True)
-                except Exception:
-                    pass
+            ico_path = next((app_dir / n for n in ("snapcam_v3.ico", "snapcam.ico") if (app_dir / n).exists()), app_dir / "snapcam.ico")
 
             if getattr(sys, "frozen", False):
                 target = str(Path(sys.executable).resolve())
@@ -1136,9 +1415,8 @@ class SnapCamMainWindow(QMainWindow):
                     target = sys.executable
                     args = f'"{app_dir / "main.py"}"'
 
-            icon_loc = str(ico_path) if ico_path.exists() else target
+            icon_loc = f"{ico_path},0" if ico_path.exists() else target
 
-            # Create shortcut via WScript.Shell COM (handles OneDrive & localized Desktop paths)
             import win32com.client  # type: ignore[import-untyped]
             shell = win32com.client.Dispatch("WScript.Shell")
             desktop = Path(shell.SpecialFolders("Desktop"))
@@ -1191,3 +1469,8 @@ class SnapCamMainWindow(QMainWindow):
             except Exception:
                 pass
         QApplication.quit()
+
+
+def QIcon_from_pm(pm: QPixmap):
+    from PyQt6.QtGui import QIcon
+    return QIcon(pm)
